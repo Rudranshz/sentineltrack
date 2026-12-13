@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import sys
 import tempfile
 import time
@@ -48,6 +49,7 @@ from sentineltrack.vision.pose import (
 )
 
 CLASS_TO_ID: dict[str, int] = {name: idx for idx, name in enumerate(COCO_CLASSES)}
+logger = logging.getLogger(__name__)
 
 
 class FixtureBoxDetector:
@@ -545,6 +547,7 @@ def run_evaluation(
     false_alerts = 0
     raw_normal_duration_s = 0.0
     source_counts: dict[str, int] = {"synthetic_fixture": 0, "webcam_real": 0}
+    skipped_missing_clips: list[str] = []
     failure_records: list[dict[str, Any]] = []
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -573,6 +576,18 @@ def run_evaluation(
             base_rt.db.close()
 
         for clip_idx, clip in enumerate(manifest.clips):
+            video_path = dataset_dir / clip.video_path
+            if not video_path.exists():
+                if clip.source_type == "webcam_real" or not clip.synthetic_fixture:
+                    logger.warning(
+                        "Skipping missing non-fixture clip '%s' at %s",
+                        clip.clip_id,
+                        video_path,
+                    )
+                    skipped_missing_clips.append(clip.clip_id)
+                    continue
+                raise RuntimeError(f"Failed to open clip video: {clip.video_path}")
+
             clip_tmp = tmp_dir / f"clip_{clip_idx}"
             c_cfg = load_settings(
                 config_dir=ROOT_DIR / "configs",
@@ -630,8 +645,16 @@ def run_evaluation(
                         )
 
                 pipeline = rt.build_camera_pipeline(clip.camera_id)
-                cap = cv2.VideoCapture(str(dataset_dir / clip.video_path))
+                cap = cv2.VideoCapture(str(video_path))
                 if not cap.isOpened():
+                    if clip.source_type == "webcam_real" or not clip.synthetic_fixture:
+                        logger.warning(
+                            "Skipping unreadable non-fixture clip '%s' at %s",
+                            clip.clip_id,
+                            video_path,
+                        )
+                        skipped_missing_clips.append(clip.clip_id)
+                        continue
                     raise RuntimeError(f"Failed to open clip video: {clip.video_path}")
 
                 clip_gt_tracks: list[TrackObs] = []
@@ -925,7 +948,7 @@ def run_evaluation(
         },
         "dataset": {
             "manifest_path": manifest_path.as_posix(),
-            "clip_count": len(manifest.clips),
+            "clip_count": len(manifest.clips) - len(skipped_missing_clips),
             "total_frames": total_frames,
             "total_duration_s": round(total_duration_s, 3),
             "provenance": {
@@ -934,6 +957,7 @@ def run_evaluation(
                 "includes_synthetic_fixture": source_counts.get("synthetic_fixture", 0) > 0,
                 "detection_eval_clips": detection_eval_clips,
                 "tracking_eval_clips": tracking_eval_clips,
+                "skipped_missing_clips": skipped_missing_clips,
                 "raw_normal_duration_s": theft_metrics.raw_normal_duration_s,
                 "evaluated_normal_hours": theft_metrics.evaluated_normal_hours,
                 "summary": prov_summary,

@@ -555,3 +555,129 @@ def test_phase6_generated_artifacts_exist_and_verify() -> None:
     assert len(summary["mock_smtp_outputs"]) >= 2
     for pack in summary["packs"]:
         assert _verify_pack_dir(Path(pack["folder"]))["verified"] is True
+
+
+def test_missing_webcam_clip_is_skipped_and_missing_fixture_raises(
+    tmp_path: Path, caplog
+) -> None:
+    ds_dir = tmp_path / "ds"
+    (ds_dir / "faces").mkdir(parents=True, exist_ok=True)
+    (ds_dir / "assets").mkdir(parents=True, exist_ok=True)
+    (ds_dir / "clips").mkdir(parents=True, exist_ok=True)
+
+    ref_img = np.full((120, 120, 3), 180, dtype=np.uint8)
+    cv2.circle(ref_img, (60, 60), 32, (90, 110, 150), -1)
+    cv2.imwrite(str(ds_dir / "faces/alice.png"), ref_img)
+
+    asset_img = np.full((100, 120, 3), 60, dtype=np.uint8)
+    cv2.rectangle(asset_img, (10, 10), (110, 90), (200, 160, 50), -1)
+    cv2.imwrite(str(ds_dir / "assets/lap.png"), asset_img)
+
+    fix_vid = ds_dir / "clips/fixture_ok.mp4"
+    writer = cv2.VideoWriter(str(fix_vid), cv2.VideoWriter.fourcc(*"mp4v"), 10.0, (320, 240))
+    assert writer.isOpened()
+    try:
+        for _ in range(4):
+            writer.write(np.full((240, 320, 3), 140, dtype=np.uint8))
+    finally:
+        writer.release()
+
+    fix_frames = [
+        FrameGT(
+            frame_idx=i,
+            asset_boxes=[AssetBoxGT(asset_id="LAP-1", category="laptop", bbox_xyxy=(40.0, 40.0, 120.0, 100.0))],
+        )
+        for i in range(4)
+    ]
+
+    manifest = EvalDatasetManifest(
+        enrolled_persons=[EnrolledPersonGT(person_key="alice", name="Alice", photo_paths=["faces/alice.png"])],
+        assets=[
+            AssetGT(
+                asset_id="LAP-1",
+                name="Laptop 1",
+                category="laptop",
+                owner_key="alice",
+                home_camera_id="cam-01",
+                home_polygon=[[40.0, 40.0], [120.0, 40.0], [120.0, 100.0], [40.0, 100.0]],
+                photo_path="assets/lap.png",
+            )
+        ],
+        face_slices=[
+            FaceSliceSampleGT(sample_id="f1", image_path="faces/alice.png", person_key="alice")
+        ],
+        clips=[
+            EvalClipGT(
+                clip_id="fixture_present_01",
+                scenario="normal",
+                video_path="clips/fixture_ok.mp4",
+                fps=10.0,
+                num_frames=4,
+                duration_s=0.4,
+                is_theft_episode=False,
+                expected_min_severity="INFO",
+                source_type="synthetic_fixture",
+                synthetic_fixture=True,
+                frames=fix_frames,
+            ),
+            EvalClipGT(
+                clip_id="missing_webcam_01",
+                scenario="normal",
+                video_path="clips/does_not_exist.mp4",
+                fps=12.0,
+                num_frames=1440,
+                duration_s=120.0,
+                is_theft_episode=False,
+                expected_min_severity="INFO",
+                source_type="webcam_real",
+                synthetic_fixture=False,
+                frames=[],
+            ),
+        ],
+    )
+    manifest.save(ds_dir / "manifest.json")
+
+    with caplog.at_level("WARNING"):
+        res = run_evaluation(
+            dataset_dir=ds_dir,
+            out_json=tmp_path / "metrics.json",
+            out_md=tmp_path / "summary.md",
+            failures_dir=tmp_path / "failures",
+            models_dir=tmp_path / "no_models",
+            require_real_models=False,
+            sync_embeddings=True,
+            accelerated=True,
+        )
+
+    assert res["dataset"]["provenance"]["skipped_missing_clips"] == ["missing_webcam_01"]
+    assert res["dataset"]["clip_count"] == 1
+    assert any("missing_webcam_01" in rec.message for rec in caplog.records)
+
+    # Committed synthetic fixture missing on disk must still fail loudly
+    manifest.clips.append(
+        EvalClipGT(
+            clip_id="missing_fixture_01",
+            scenario="normal",
+            video_path="clips/missing_fixture.mp4",
+            fps=10.0,
+            num_frames=4,
+            duration_s=0.4,
+            is_theft_episode=False,
+            expected_min_severity="INFO",
+            source_type="synthetic_fixture",
+            synthetic_fixture=True,
+            frames=fix_frames,
+        )
+    )
+    manifest.save(ds_dir / "manifest.json")
+    with pytest.raises(RuntimeError, match="Failed to open clip video"):
+        run_evaluation(
+            dataset_dir=ds_dir,
+            out_json=tmp_path / "metrics2.json",
+            out_md=tmp_path / "summary2.md",
+            failures_dir=tmp_path / "failures2",
+            models_dir=tmp_path / "no_models",
+            require_real_models=False,
+            sync_embeddings=True,
+            accelerated=True,
+        )

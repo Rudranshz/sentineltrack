@@ -1,0 +1,30 @@
+# Environments & caches
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Runtime local data, SQLite WAL, vault & logs
+.env
+data/
+logs/
+models/
+*.db
+*.db-wal
+*.db-shm
+*.enc
+.vault.key
+
+# IDE
+.vscode/
+.idea/
+
+# Assignment prompt & private raw webcam clips
+AI ML Asset Tracking Detection.pdf
+eval/dataset/clips/clip_real_*.mp4

@@ -1,0 +1,64 @@
+{
+  "id": "INC-152A52F2B5",
+  "episode_key": "LAP-014-a81a213a",
+  "asset_id": "LAP-014",
+  "camera_id": "cam-01",
+  "primary_person_id": "2fcf346e-7d62-4665-8a7f-d4b2445dacb2",
+  "primary_person_label": "Bob Mercer",
+  "severity": "CRITICAL",
+  "threat_score": 90,
+  "review_status": "PENDING",
+  "reviewed_by": null,
+  "reviewed_at": null,
+  "alert_latency_ms": 62.60689999908209,
+  "evidence_dir": null,
+  "report_pdf_path": null,
+  "created_at": "2026-12-12T15:00:00.666667+00:00",
+  "updated_at": "2026-12-12T15:00:01.083333+00:00",
+  "top_reasons": [
+    {
+      "signal": "CONCEALMENT",
+      "points": 35,
+      "label": "concealed in bag (+35)"
+    },
+    {
+      "signal": "EXIT_TRAJECTORY",
+      "points": 25,
+      "label": "moving to exit (+25)"
+    },
+    {
+      "signal": "NOT_AUTHORISED",
+      "points": 20,
+      "label": "not authorised (+20)"
+    },
+    {
+      "signal": "HIGH_VALUE_ASSET",
+      "points": 10,
+      "label": "high-value asset (+10)"
+    }
+  ],
+  "handover_chain": [],
+  "evidence_files": [],
+  "identity_card": {
+    "person_id": "2fcf346e-7d62-4665-8a7f-d4b2445dacb2",
+    "org_employee_id": null,
+    "display_name": "Bob Mercer",
+    "role": "employee",
+    "department": "Facilities",
+    "authorized_assets": [],
+    "past_incidents": [],
+    "has_enrolment_photo": true,
+    "source": "internal_registry_only"
+  },
+  "clip_file": "clip.mp4",
+  "keyframes": [
+    "frames/01_approach.jpg",
+    "frames/03_concealment.jpg",
+    "frames/04_exit.jpg"
+  ],
+  "crops": {
+    "enrolment_photo": "crops/enrolment_card.jpg",
+    "best_face": "crops/best_face.jpg",
+    "full_body": "crops/full_body.jpg"
+  }
+}

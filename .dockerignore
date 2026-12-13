@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.git/
+data/
+logs/
+models/
+*.db
+*.db-wal
+*.db-shm
+AI ML Asset Tracking Detection.pdf

@@ -1,0 +1,53 @@
+{
+  "generated_at": "2026-12-13T11:12:15.668386+00:00",
+  "packs": [
+    {
+      "folder": "sample_outputs/incident_01_bag_concealment",
+      "clip_id": "clip_bag_concealment_01",
+      "incident_id": "INC-152A52F2B5",
+      "severity": "CRITICAL",
+      "threat_score": 90,
+      "primary_actor": "Bob Mercer",
+      "handover_chain": [],
+      "verification": {
+        "verified": true,
+        "checked_files": 11,
+        "has_clip": true,
+        "has_pdf": true,
+        "has_html": true
+      }
+    },
+    {
+      "folder": "sample_outputs/incident_02_carry_out_handover",
+      "clip_id": "clip_carry_out_handover_01",
+      "incident_id": "INC-1A84313845",
+      "severity": "CRITICAL",
+      "threat_score": 75,
+      "primary_actor": "Carol Okoro",
+      "handover_chain": [
+        {
+          "from_person_id": "82a567db-c7a5-4268-b7e1-1537640c0969",
+          "from_label": "Carol Okoro",
+          "to_person_id": null,
+          "to_label": "Unknown #2",
+          "camera_id": "cam-01",
+          "ts": 1797113700.5,
+          "occurred_at": "2026-12-12T22:15:00.500000+00:00"
+        }
+      ],
+      "verification": {
+        "verified": true,
+        "checked_files": 11,
+        "has_clip": true,
+        "has_pdf": true,
+        "has_html": true
+      }
+    }
+  ],
+  "mock_smtp_outputs": [
+    "sample_outputs/alerts/incident_01_bag_concealment_2026-12-12T15-00-01.083333+00-00_68fc4cf7.eml",
+    "sample_outputs/alerts/incident_01_bag_concealment_2026-12-12T15-00-01.083333+00-00_68fc4cf7.json",
+    "sample_outputs/alerts/incident_02_carry_out_handover_2026-12-12T22-15-00.916667+00-00_0cfa30c9.eml",
+    "sample_outputs/alerts/incident_02_carry_out_handover_2026-12-12T22-15-00.916667+00-00_0cfa30c9.json"
+  ]
+}

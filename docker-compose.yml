@@ -1,0 +1,30 @@
+services:
+  mailhog:
+    image: mailhog/mailhog:latest
+    ports:
+      - "8025:8025"
+      - "1025:1025"
+    restart: unless-stopped
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${APP_PORT:-8001}:8001"
+    environment:
+      SENTINEL_HOST: "0.0.0.0"
+      SENTINEL_PORT: "8001"
+      MAILHOG_ENABLED: "true"
+      SMTP_HOST: "mailhog"
+      SMTP_PORT: "1025"
+      DEMO_AUTOSTART: "${DEMO_AUTOSTART:-true}"
+      SENTINEL_MODELS_DIR: "/app/models"
+      SENTINEL_REQUIRE_REAL_MODELS: "${SENTINEL_REQUIRE_REAL_MODELS:-true}"
+    volumes:
+      - ./models:/app/models
+      - ./data:/app/data
+      - ./logs:/app/logs
+    depends_on:
+      - mailhog
+    restart: unless-stopped

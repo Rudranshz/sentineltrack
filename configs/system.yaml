@@ -1,0 +1,64 @@
+app:
+  host: "127.0.0.1"
+  port: 8001
+  data_dir: "data"
+  log_dir: "logs"
+  db_path: "data/sentineltrack.db"
+  vault_dir: "data/vault"
+  baselines_dir: "data/baselines"
+  evidence_dir: "data/evidence"
+  mock_smtp_dir: "logs/mock_smtp"
+  webhook_log_dir: "logs/webhooks"
+  mailhog_enabled: false
+  smtp_host: "127.0.0.1"
+  smtp_port: 1025
+  smtp_from: "sentineltrack@localhost"
+  alert_recipients:
+    - "security-team@localhost"
+  webhook_urls: []
+  demo_autostart: false
+  demo_video_path: "demo/sample_office_clip.mp4"
+  dashboard_dir: "dashboard"
+
+pipeline:
+  target_fps_cpu: 12
+  target_fps_gpu: 30
+  ring_buffer_seconds: 12
+  evidence_pre_seconds: 10.0
+  evidence_post_seconds: 10.0
+  async_embedding_queue_size: 16
+  sync_embeddings: false
+  accelerated: false
+  detector_model: "yolo11n"
+  pose_model: "yolo11n-pose"
+  image_embedder_backend: "mobileclip_s0"
+  models_dir: "models"
+  require_real_models: true
+  detector_input_size: 480
+  pose_input_size: 320
+  detector_conf_threshold: 0.35
+  detector_low_conf_threshold: 0.15
+  pose_conf_threshold: 0.35
+  pose_proximity_ratio: 1.5
+  onnx_intra_threads: 4
+  embedder_intra_threads: 1
+  embedding_dim: 512
+
+thresholds:
+  missing_timeout_s: 30.0
+  out_of_place_warning_s: 300.0
+  loitering_s: 20.0
+  incident_cooldown_s: 120.0
+  face_match_threshold: 0.48
+  face_margin_delta: 0.06
+  body_reid_threshold: 0.72
+  body_decay_tau_s: 1800.0
+  body_confidence_floor: 0.45
+  asset_match_threshold: 0.62
+  zone_occupancy_threshold: 0.82
+
+retention:
+  ephemeral_session_hours: 4
+  routine_events_days: 30
+  evidence_days: 90
+  sweep_interval_s: 300.0

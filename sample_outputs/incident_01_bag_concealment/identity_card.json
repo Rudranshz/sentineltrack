@@ -1,0 +1,11 @@
+{
+  "person_id": "2fcf346e-7d62-4665-8a7f-d4b2445dacb2",
+  "org_employee_id": null,
+  "display_name": "Bob Mercer",
+  "role": "employee",
+  "department": "Facilities",
+  "authorized_assets": [],
+  "past_incidents": [],
+  "has_enrolment_photo": true,
+  "source": "internal_registry_only"
+}

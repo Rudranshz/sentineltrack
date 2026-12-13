@@ -1,0 +1,165 @@
+{
+  "generated_at": "2026-12-13T11:11:42.555710+00:00",
+  "config": {
+    "require_real_models": true,
+    "sync_embeddings": true,
+    "accelerated": true
+  },
+  "dataset": {
+    "manifest_path": "eval/dataset/manifest.json",
+    "clip_count": 6,
+    "total_frames": 1580,
+    "total_duration_s": 131.667,
+    "provenance": {
+      "source_types": [
+        "synthetic_fixture",
+        "webcam_real"
+      ],
+      "clip_breakdown": {
+        "synthetic_fixture": 5,
+        "webcam_real": 1
+      },
+      "includes_synthetic_fixture": true,
+      "detection_eval_clips": 5,
+      "tracking_eval_clips": 5,
+      "raw_normal_duration_s": 126.167,
+      "evaluated_normal_hours": 0.035046,
+      "summary": "synthetic_fixture=5, webcam_real=1"
+    }
+  },
+  "rows": {
+    "1_asset_detection": {
+      "map_50": 0.9492,
+      "precision": 1.0,
+      "recall": 0.9492,
+      "tp": 112,
+      "fp": 0,
+      "fn": 6,
+      "per_asset": {
+        "laptop": {
+          "ap_50": 0.9492,
+          "precision": 1.0,
+          "recall": 0.9492,
+          "tp": 112.0,
+          "fp": 0.0,
+          "fn": 6.0
+        }
+      }
+    },
+    "2_tracking": {
+      "idf1": 0.9275,
+      "idp": 0.9505,
+      "idr": 0.9057,
+      "id_switches": 1,
+      "idsw_per_min": 5.143,
+      "evaluated_minutes": 0.1944,
+      "idsw_events": [
+        {
+          "frame_idx": 172,
+          "gt_track_id": 4001,
+          "prev_pred_track_id": 4001,
+          "new_pred_track_id": 4002,
+          "iou": 1.0
+        }
+      ]
+    },
+    "3_face_identification": {
+      "target_fmr": 0.01,
+      "calibrated_threshold": 0.5275,
+      "tmr_at_target_fmr": 0.8889,
+      "operating_threshold": 0.48,
+      "operating_tmr": 0.9444,
+      "operating_fmr_pairwise": 0.3611,
+      "impostor_fmr": 0.0,
+      "closed_set_misid_rate": 0.0,
+      "pct_correct_unknown": 1.0,
+      "genuine_count": 18,
+      "impostor_count": 36
+    },
+    "4_event_detection": {
+      "tolerance_s": 2.0,
+      "overall_precision": 1.0,
+      "overall_recall": 1.0,
+      "overall_f1": 1.0,
+      "per_event": {
+        "PICKED_UP": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "tp": 5.0,
+          "fp": 0.0,
+          "fn": 0.0
+        },
+        "PLACED_IN_BAG": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "tp": 1.0,
+          "fp": 0.0,
+          "fn": 0.0
+        },
+        "CARRIED_OUT_OF_ZONE": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "tp": 4.0,
+          "fp": 0.0,
+          "fn": 0.0
+        }
+      }
+    },
+    "5_theft_alerts": {
+      "true_alerts": 2,
+      "missed_thefts": 1,
+      "false_alerts_observed": 0,
+      "raw_normal_duration_s": 126.167,
+      "evaluated_normal_hours": 0.035046,
+      "false_alerts_per_hour": 0.0
+    },
+    "6_speed_and_latency": {
+      "sustained_cpu_fps": 8.17,
+      "mean_frame_ms": 115.31,
+      "mean_detect_ms": 75.02,
+      "mean_track_ms": 1.67,
+      "end_to_end_alert_latency_ms": 29.78,
+      "frames_benchmarked": 87,
+      "detector_backend": "yolo11_onnx_480",
+      "benchmark_source": "webcam_real",
+      "benchmark_clip_id": "clip_real_normal_01"
+    }
+  },
+  "failures": [
+    {
+      "id": "FAIL-01",
+      "failure_type": "ASSET_FALSE_NEGATIVE",
+      "clip_id": "clip_challenging_occlusion_01",
+      "frame_idx": 2,
+      "image_path": "eval/failures/01_asset_false_negative_clip_challenging_occlusion_01.png",
+      "root_cause": "Asset 'LAP-014' missed at IoU>=0.5 under low-light/partial occlusion; Home-Zone MobileCLIP+EMA maintains empty tracking."
+    },
+    {
+      "id": "FAIL-07",
+      "failure_type": "TRACK_ID_SWITCH",
+      "clip_id": "clip_challenging_occlusion_01",
+      "frame_idx": 10,
+      "image_path": "eval/failures/02_track_id_switch_clip_challenging_occlusion_01.png",
+      "root_cause": "ByteTrack switched GT #1 from pred #1 to #2 after >4-frame occlusion + rapid horizontal displacement."
+    },
+    {
+      "id": "FAIL-08",
+      "failure_type": "MISSED_THEFT",
+      "clip_id": "clip_challenging_occlusion_01",
+      "frame_idx": 17,
+      "image_path": "eval/failures/03_missed_theft_clip_challenging_occlusion_01.png",
+      "root_cause": "Episode did not reach expected severity CRITICAL (max_rank=1)."
+    },
+    {
+      "id": "FAIL-09",
+      "failure_type": "FACE_ID_MISS",
+      "clip_id": "face_slice:alice_normal_mask",
+      "frame_idx": 0,
+      "image_path": "eval/failures/04_face_id_miss_face_slice_alice_normal_mask.png",
+      "root_cause": "SCRFD face detector failed on normal/mask slice (alice_normal_mask); triggers OSNet 4h body Re-ID fallback."
+    }
+  ]
+}

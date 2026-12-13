@@ -1,0 +1,14 @@
+cameras:
+  - id: "cam-01"
+    name: "Main Lab Desk"
+    source: "0"
+    fps: 12
+    floorplan_size: [1280, 720]
+    exit_polygons:
+      - name: "main_door"
+        points: [[1120, 100], [1279, 100], [1279, 680], [1120, 680]]
+    restricted_zones: []
+    adjacent_cameras:
+      - target_camera_id: "cam-02"
+        min_transit_s: 1.0
+        max_transit_s: 15.0

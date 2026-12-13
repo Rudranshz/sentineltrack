@@ -1,0 +1,74 @@
+{
+  "id": "INC-1A84313845",
+  "episode_key": "LAP-014-696f91ec",
+  "asset_id": "LAP-014",
+  "camera_id": "cam-01",
+  "primary_person_id": "82a567db-c7a5-4268-b7e1-1537640c0969",
+  "primary_person_label": "Unknown #2",
+  "severity": "CRITICAL",
+  "threat_score": 75,
+  "review_status": "PENDING",
+  "reviewed_by": null,
+  "reviewed_at": null,
+  "alert_latency_ms": 27.03779999865219,
+  "evidence_dir": null,
+  "report_pdf_path": null,
+  "created_at": "2026-12-12T22:15:00.083333+00:00",
+  "updated_at": "2026-12-12T22:15:00.916667+00:00",
+  "top_reasons": [
+    {
+      "signal": "EXIT_TRAJECTORY",
+      "points": 25,
+      "label": "moving to exit (+25)"
+    },
+    {
+      "signal": "UNKNOWN_PERSON",
+      "points": 25,
+      "label": "unidentified person Unknown #2 (+25)"
+    },
+    {
+      "signal": "ROLE_OR_TIME_RULE",
+      "points": 15,
+      "label": "after-hours access 22:15 (+15)"
+    },
+    {
+      "signal": "HIGH_VALUE_ASSET",
+      "points": 10,
+      "label": "high-value asset (+10)"
+    }
+  ],
+  "handover_chain": [
+    {
+      "from_person_id": "82a567db-c7a5-4268-b7e1-1537640c0969",
+      "from_label": "Carol Okoro",
+      "to_person_id": null,
+      "to_label": "Unknown #2",
+      "camera_id": "cam-01",
+      "ts": 1797113700.5,
+      "occurred_at": "2026-12-12T22:15:00.500000+00:00"
+    }
+  ],
+  "evidence_files": [],
+  "identity_card": {
+    "person_id": "82a567db-c7a5-4268-b7e1-1537640c0969",
+    "org_employee_id": null,
+    "display_name": "Carol Okoro",
+    "role": "contractor",
+    "department": "Ops",
+    "authorized_assets": [],
+    "past_incidents": [],
+    "has_enrolment_photo": true,
+    "source": "internal_registry_only"
+  },
+  "clip_file": "clip.mp4",
+  "keyframes": [
+    "frames/01_approach.jpg",
+    "frames/02_pickup.jpg",
+    "frames/04_exit.jpg"
+  ],
+  "crops": {
+    "enrolment_photo": "crops/enrolment_card.jpg",
+    "best_face": "crops/best_face.jpg",
+    "full_body": "crops/full_body.jpg"
+  }
+}

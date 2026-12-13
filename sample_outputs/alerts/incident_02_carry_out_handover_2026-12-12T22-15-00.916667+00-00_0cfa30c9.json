@@ -1,0 +1,15 @@
+{
+  "subject": "[CRITICAL] Asset LAP-014 (Lab Laptop 14) \u2014 Score 75/100",
+  "body_text": "SentinelTrack CRITICAL Alert: INC-1A84313845\nAsset: LAP-014 (Lab Laptop 14) | Camera: cam-01\nThreat Score: 75/100 (CRITICAL)\nTimestamp: 2026-12-12T22:15:00.916667+00:00\n\nTop Threat Reasons:\n  - moving to exit (+25)\n  - unidentified person Unknown #2 (+25)\n  - after-hours access 22:15 (+15)\n  - high-value asset (+10)\n\nHandover Chain: Carol Okoro -> Unknown #2\n\nIdentity Card (Organisation Registry Only):\n  Name: Unknown #2 \u2014 Unregistered (No External Lookup)\n  Role / Dept: Unregistered / N/A\n  Authorised Assets: None\n  Past Incidents: 0\n\nIncident & Clip Link: /incidents/INC-1A84313845 (clip: data/evidence/INC-1A84313845/clip.mp4)\nReport PDF Link: /incidents/INC-1A84313845/report?format=pdf\n",
+  "body_html": "<h2>SentinelTrack CRITICAL Alert &mdash; INC-1A84313845</h2><p><strong>Asset:</strong> LAP-014 (Lab Laptop 14) | <strong>Camera:</strong> cam-01 | <strong>Score:</strong> 75/100</p><ul><li>moving to exit (+25)</li><li>unidentified person Unknown #2 (+25)</li><li>after-hours access 22:15 (+15)</li><li>high-value asset (+10)</li></ul><p><strong>Identity Card:</strong> Unknown #2 \u2014 Unregistered (No External Lookup) (Unregistered / N/A)</p><p><a href='/incidents/INC-1A84313845/report?format=pdf'>Download PDF Report</a> | /incidents/INC-1A84313845 (clip: data/evidence/INC-1A84313845/clip.mp4)</p>",
+  "recipients": [
+    "security-team@localhost"
+  ],
+  "incident_id": "INC-1A84313845",
+  "severity": "CRITICAL",
+  "attachments": [
+    "C:\\Users\\RUDRAN~1\\AppData\\Local\\Temp\\tmp3qt5uajy\\incident_02_carry_out_handover\\data\\evidence\\INC-1A84313845\\t0_snapshot.jpg"
+  ],
+  "sent_at": "2026-12-12T22:15:00.916667+00:00",
+  "eml_path": "C:\\Users\\RUDRAN~1\\AppData\\Local\\Temp\\tmp3qt5uajy\\incident_02_carry_out_handover\\logs\\mock_smtp\\2026-12-12T22-15-00.916667+00-00_0cfa30c9.eml"
+}

@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SentinelTrack — AI/ML Asset Tracking &amp; Privacy Console</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-dot" id="health-dot"></div>
+      <div>
+        <h1>SentinelTrack</h1>
+        <p class="subtitle">Edge AI/ML Asset Tracking, Tamper-Evident Evidence &amp; Privacy Console</p>
+      </div>
+    </div>
+    <div class="topbar-controls">
+      <span class="pill" id="health-pill">Connecting...</span>
+      <button class="btn btn-warning" id="alarm-toggle-btn" type="button">
+        Alarm Sound: OFF
+      </button>
+      <button class="btn btn-secondary" id="test-chime-btn" type="button" title="Test Web Audio CRITICAL alarm chime">
+        Test Sound
+      </button>
+      <button class="btn btn-secondary" id="refresh-all-btn" type="button">
+        Refresh
+      </button>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="monitor" type="button">Live Monitor &amp; Trails</button>
+    <button class="tab" data-tab="incidents" type="button">Incidents &amp; Evidence</button>
+    <button class="tab" data-tab="registry" type="button">Registry &amp; Check-Outs</button>
+    <button class="tab" data-tab="privacy" type="button">Privacy &amp; Audit Logs</button>
+  </nav>
+
+  <main class="container">
+    <!-- TAB 1: LIVE MONITOR, SEARCH, TRAILS, ALERTS -->
+    <section class="tab-panel active" id="tab-monitor">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h2>Live Annotated Camera Stream</h2>
+            <div class="inline-controls">
+              <select id="camera-select"></select>
+              <button class="btn btn-small btn-secondary" id="reconnect-stream-btn" type="button">Reconnect Stream</button>
+            </div>
+          </div>
+          <div class="stream-box">
+            <img id="live-stream-img" src="/cameras/cam-01/stream" alt="Live annotated camera feed" />
+          </div>
+          <p class="muted small">
+            Stream: <code id="stream-url-label">/cameras/cam-01/stream</code> &mdash; Displays ByteTrack IDs, face/Re-ID identity, asset state, and threat score overlays.
+          </p>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Live Alert Feed</h2>
+            <span class="muted small">Polling every 2.5s (CRITICAL triggers Web Audio alarm when enabled)</span>
+          </div>
+          <div id="alert-feed" class="alert-list"></div>
+        </div>
+      </div>
+
+      <div class="card mt">
+        <div class="card-header">
+          <h2>Structured Investigation Query (GET /query)</h2>
+        </div>
+        <form id="query-form" class="query-bar">
+          <input id="query-input" type="text" placeholder="Ask e.g. 'Where is DEMO-LAPTOP-01?', 'Who touched DEMO-LAPTOP-01 today?', or 'Show missing or moved assets'" required />
+          <button class="btn btn-primary" type="submit">Query</button>
+        </form>
+        <div class="quick-chips">
+          <button class="chip" type="button" data-query="Show missing or moved assets">Show missing/moved</button>
+          <button class="chip" type="button" data-query="Where is all registered assets">Where are assets?</button>
+          <button class="chip" type="button" data-query="Who touched assets today?">Who touched today?</button>
+        </div>
+        <div id="query-result" class="query-result hidden"></div>
+      </div>
+
+      <div class="grid-2 mt">
+        <div class="card">
+          <div class="card-header">
+            <h2>Registered Assets &amp; Live State</h2>
+            <span class="muted small" id="assets-count-label">0 assets</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Asset</th>
+                  <th>State</th>
+                  <th>Camera</th>
+                  <th>High Value</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="assets-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>2D Camera Floor-Plan &amp; Asset Trail</h2>
+            <span class="pill pill-info" id="trail-asset-label">Select an asset</span>
+          </div>
+          <canvas id="trail-canvas" width="640" height="360"></canvas>
+          <div id="trail-meta" class="trail-meta small muted">
+            Click "View Trail" on any asset to render home zone, exit polygons, movement path, current holder, and handover chain.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: INCIDENTS & EVIDENCE INSPECTOR -->
+    <section class="tab-panel" id="tab-incidents">
+      <div class="grid-incidents">
+        <div class="card">
+          <div class="card-header">
+            <h2>Incidents</h2>
+            <div class="inline-controls">
+              <select id="filter-severity">
+                <option value="">All Severities</option>
+                <option value="CRITICAL">CRITICAL</option>
+                <option value="WARNING">WARNING</option>
+              </select>
+              <select id="filter-review">
+                <option value="">All Reviews</option>
+                <option value="PENDING">PENDING</option>
+                <option value="TRUE_ALARM">TRUE_ALARM</option>
+                <option value="FALSE_ALARM">FALSE_ALARM</option>
+              </select>
+            </div>
+          </div>
+          <div id="incidents-list" class="incident-list"></div>
+        </div>
+
+        <div class="card" id="incident-inspector">
+          <div class="empty-state">Select an incident from the list to inspect threat factors, keyframes, face/body crops, Identity Card, and SHA-256 tamper verification.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: REGISTRY & CHECK-OUTS -->
+    <section class="tab-panel" id="tab-registry">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Enroll Authorised Person (Consent Required)</h2>
+          <form id="enroll-person-form" class="stack-form">
+            <label>Full Name <input name="name" type="text" required placeholder="e.g. Dr. Priya Nair" /></label>
+            <div class="row-2">
+              <label>Role
+                <select name="role">
+                  <option value="employee">employee</option>
+                  <option value="contractor">contractor</option>
+                  <option value="visitor">visitor</option>
+                  <option value="security">security</option>
+                </select>
+              </label>
+              <label>Department <input name="department" type="text" placeholder="e.g. R&amp;D Lab" /></label>
+            </div>
+            <div class="row-2">
+              <label>Org Employee ID <input name="org_employee_id" type="text" placeholder="EMP-102" /></label>
+              <label>Authorized Asset IDs <input name="authorized_asset_ids_json" type="text" placeholder="LAP-014, CAM-02" /></label>
+            </div>
+            <label>Face Reference Photo (PNG/JPG) <input name="photos" type="file" accept="image/*" required /></label>
+            <label class="checkbox-row">
+              <input name="consent_given" type="checkbox" required />
+              <span>Explicit biometric consent obtained (encrypted AES-256-GCM vault; zero external lookup)</span>
+            </label>
+            <button class="btn btn-primary" type="submit">Enroll Person</button>
+            <div id="enroll-feedback" class="feedback"></div>
+          </form>
+
+          <h3 class="mt">Enrolled Personnel</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Role / Dept</th>
+                  <th>Embeddings</th>
+                  <th>Vault</th>
+                  <th>Erase</th>
+                </tr>
+              </thead>
+              <tbody id="persons-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Register Asset</h2>
+          <form id="register-asset-form" class="stack-form">
+            <div class="row-2">
+              <label>Asset ID <input name="id" type="text" required placeholder="LAP-014" /></label>
+              <label>Asset Name <input name="name" type="text" required placeholder="MacBook Pro 16" /></label>
+            </div>
+            <div class="row-3">
+              <label>Category
+                <select name="category">
+                  <option value="laptop">laptop</option>
+                  <option value="cell phone">cell phone</option>
+                  <option value="backpack">backpack</option>
+                  <option value="keyboard">keyboard</option>
+                  <option value="tv">tv</option>
+                </select>
+              </label>
+              <label>Value ($) <input name="value" type="number" value="1500" step="50" /></label>
+              <label>Home Camera <input name="home_camera_id" type="text" value="cam-01" required /></label>
+            </div>
+            <label>Home Zone Polygon / BBox JSON <input name="home_polygon_json" type="text" value="[180, 220, 300, 290]" required /></label>
+            <div class="row-2">
+              <label>Owner <select name="owner_id" id="asset-owner-select"><option value="">-- Unassigned --</option></select></label>
+              <label class="checkbox-row mt-sm">
+                <input name="high_value" type="checkbox" />
+                <span>High-Value Asset (+10 risk weight)</span>
+              </label>
+            </div>
+            <div class="row-2">
+              <label>Asset Photo (Required) <input name="photos" type="file" accept="image/*" required /></label>
+              <label>Baseline Frame (Optional) <input name="baseline_frame" type="file" accept="image/*" /></label>
+            </div>
+            <button class="btn btn-primary" type="submit">Register Asset</button>
+            <div id="asset-feedback" class="feedback"></div>
+          </form>
+
+          <h3 class="mt">Asset Check-Out</h3>
+          <form id="checkout-form" class="stack-form">
+            <div class="row-2">
+              <label>Asset <select name="asset_id" id="checkout-asset-select" required></select></label>
+              <label>Borrower <select name="borrower_id" id="checkout-borrower-select" required></select></label>
+            </div>
+            <div class="row-2">
+              <label>Due At (ISO-8601 UTC) <input name="due_at" id="checkout-due-at" type="text" required /></label>
+              <label>Approved By <input name="approved_by" type="text" value="lab-admin" required /></label>
+            </div>
+            <button class="btn btn-secondary" type="submit">Issue Check-Out</button>
+            <div id="checkout-feedback" class="feedback"></div>
+          </form>
+
+          <h4 class="mt-sm">Check-Out Ledger</h4>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Asset</th>
+                  <th>Borrower</th>
+                  <th>Due</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="checkouts-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: PRIVACY, RETENTION & AUDIT LOGS -->
+    <section class="tab-panel" id="tab-privacy">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h2>Privacy Compliance &amp; Retention Sweeper</h2>
+            <button class="btn btn-primary" id="run-retention-btn" type="button">Run Retention Purge Now</button>
+          </div>
+          <div id="privacy-status-panel" class="privacy-grid"></div>
+          <div id="retention-feedback" class="feedback"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Immutable Audit Logs</h2>
+            <select id="audit-action-filter">
+              <option value="">All Actions</option>
+              <option value="PERSON_ENROLLED">PERSON_ENROLLED</option>
+              <option value="PERSON_ENROLL_REJECTED">PERSON_ENROLL_REJECTED</option>
+              <option value="PERSON_DELETED">PERSON_DELETED</option>
+              <option value="IDENTITY_CARD_PHOTO_ACCESSED">IDENTITY_CARD_PHOTO_ACCESSED</option>
+              <option value="INCIDENT_CREATED">INCIDENT_CREATED</option>
+              <option value="INCIDENT_REVIEWED">INCIDENT_REVIEWED</option>
+              <option value="INCIDENT_REPORT_ACCESSED">INCIDENT_REPORT_ACCESSED</option>
+              <option value="RETENTION_PURGE">RETENTION_PURGE</option>
+            </select>
+          </div>
+          <div class="table-wrap tall">
+            <table>
+              <thead>
+                <tr>
+                  <th>Timestamp</th>
+                  <th>Action</th>
+                  <th>Actor</th>
+                  <th>Target</th>
+                  <th>Details</th>
+                </tr>
+              </thead>
+              <tbody id="audit-logs-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

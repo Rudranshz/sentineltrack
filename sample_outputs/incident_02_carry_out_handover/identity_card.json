@@ -1,0 +1,11 @@
+{
+  "person_id": "82a567db-c7a5-4268-b7e1-1537640c0969",
+  "org_employee_id": null,
+  "display_name": "Carol Okoro",
+  "role": "contractor",
+  "department": "Ops",
+  "authorized_assets": [],
+  "past_incidents": [],
+  "has_enrolment_photo": true,
+  "source": "internal_registry_only"
+}

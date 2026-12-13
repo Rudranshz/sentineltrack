@@ -1,0 +1,34 @@
+[
+  {
+    "id": "FAIL-01",
+    "failure_type": "ASSET_FALSE_NEGATIVE",
+    "clip_id": "clip_challenging_occlusion_01",
+    "frame_idx": 2,
+    "image_path": "eval/failures/01_asset_false_negative_clip_challenging_occlusion_01.png",
+    "root_cause": "Asset 'LAP-014' missed at IoU>=0.5 under low-light/partial occlusion; Home-Zone MobileCLIP+EMA maintains empty tracking."
+  },
+  {
+    "id": "FAIL-07",
+    "failure_type": "TRACK_ID_SWITCH",
+    "clip_id": "clip_challenging_occlusion_01",
+    "frame_idx": 10,
+    "image_path": "eval/failures/02_track_id_switch_clip_challenging_occlusion_01.png",
+    "root_cause": "ByteTrack switched GT #1 from pred #1 to #2 after >4-frame occlusion + rapid horizontal displacement."
+  },
+  {
+    "id": "FAIL-08",
+    "failure_type": "MISSED_THEFT",
+    "clip_id": "clip_challenging_occlusion_01",
+    "frame_idx": 17,
+    "image_path": "eval/failures/03_missed_theft_clip_challenging_occlusion_01.png",
+    "root_cause": "Episode did not reach expected severity CRITICAL (max_rank=1)."
+  },
+  {
+    "id": "FAIL-09",
+    "failure_type": "FACE_ID_MISS",
+    "clip_id": "face_slice:alice_normal_mask",
+    "frame_idx": 0,
+    "image_path": "eval/failures/04_face_id_miss_face_slice_alice_normal_mask.png",
+    "root_cause": "SCRFD face detector failed on normal/mask slice (alice_normal_mask); triggers OSNet 4h body Re-ID fallback."
+  }
+]

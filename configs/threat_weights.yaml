@@ -1,0 +1,22 @@
+weights:
+  CONCEALMENT: 35
+  EXIT_TRAJECTORY: 25
+  UNKNOWN_PERSON: 25
+  NOT_AUTHORISED: 20
+  ROLE_OR_TIME_RULE: 15
+  LOITERING_HEAD_SCAN: 10
+  HIGH_VALUE_ASSET: 10
+
+missing_floor: 75
+
+severity_thresholds:
+  warning_min: 40
+  critical_min: 71  # Spec: Threat score above 70
+
+after_hours:
+  start_hour: 21
+  end_hour: 6
+
+restricted_roles_for_high_value:
+  - "visitor"
+  - "contractor"

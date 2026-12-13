@@ -690,6 +690,11 @@ class EventRepository:
         return self._hydrate_event_row(row) if row is not None else None
 
 
+def normalize_posix_path(raw_path: str) -> str:
+    """Normalize filesystem separators to POSIX forward slashes for cross-OS storage."""
+    return raw_path.replace("\\", "/")
+
+
 class IncidentRepository:
     """Persistence for deduplicated incidents, reviews, and SHA-256 evidence manifests."""
 
@@ -796,6 +801,8 @@ class IncidentRepository:
         updated_at: str,
     ) -> None:
         """Attach evidence folder and report.pdf path after async evidence assembly."""
+        norm_dir = normalize_posix_path(evidence_dir)
+        norm_pdf = normalize_posix_path(report_pdf_path) if report_pdf_path is not None else None
         with self.db.write_transaction() as conn:
             conn.execute(
                 """
@@ -803,7 +810,7 @@ class IncidentRepository:
                 SET evidence_dir = ?, report_pdf_path = ?, updated_at = ?
                 WHERE id = ?
                 """,
-                (evidence_dir, report_pdf_path, updated_at, incident_id),
+                (norm_dir, norm_pdf, updated_at, incident_id),
             )
 
     def replace_evidence_files(
@@ -825,7 +832,7 @@ class IncidentRepository:
                         str(uuid.uuid4()),
                         incident_id,
                         f["file_type"],
-                        f["file_path"],
+                        normalize_posix_path(f["file_path"]),
                         f["sha256_hash"],
                         f["expires_at"],
                     ),
@@ -838,12 +845,22 @@ class IncidentRepository:
                 "SELECT * FROM evidence_files WHERE incident_id = ? ORDER BY file_type ASC, file_path ASC",
                 (incident_id,),
             ).fetchall()
-        return [dict(r) for r in rows]
+        items: list[dict[str, Any]] = []
+        for r in rows:
+            item = dict(r)
+            if item.get("file_path"):
+                item["file_path"] = normalize_posix_path(str(item["file_path"]))
+            items.append(item)
+        return items
 
     def _hydrate_incident(self, row: Any) -> dict[str, Any]:
         item = dict(row)
         item["top_reasons"] = json.loads(item.pop("top_reasons_json") or "[]")
         item["handover_chain"] = json.loads(item.pop("handover_chain_json") or "[]")
+        if item.get("evidence_dir"):
+            item["evidence_dir"] = normalize_posix_path(str(item["evidence_dir"]))
+        if item.get("report_pdf_path"):
+            item["report_pdf_path"] = normalize_posix_path(str(item["report_pdf_path"]))
         return item
 
     def get_incident(self, incident_id: str) -> dict[str, Any] | None:

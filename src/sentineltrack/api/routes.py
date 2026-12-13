@@ -744,23 +744,107 @@ def list_alerts(
     request: Request,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> list[AlertFeedSchema]:
-    """Return recent live alert feed entries (Info/Warning/Critical)."""
+    """Return recent live alert feed entries merged with persisted SQLite incidents."""
     rt = _get_runtime(request)
-    return [
-        AlertFeedSchema(
-            incident_id=a.incident_id,
-            asset_id=a.asset_id,
-            camera_id=a.camera_id,
-            severity=a.severity,
-            threat_score=a.threat_score,
-            sound_alarm=a.sound_alarm,
-            reasons=a.reasons,
-            occurred_at=a.occurred_at,
-            email_target=a.email_target,
-            alert_latency_ms=a.alert_latency_ms,
+    items: list[AlertFeedSchema] = []
+    seen_incident_ids: set[str] = set()
+    for a in rt.incident_manager.recent_alerts(limit=limit):
+        if a.incident_id:
+            seen_incident_ids.add(a.incident_id)
+        items.append(
+            AlertFeedSchema(
+                incident_id=a.incident_id,
+                asset_id=a.asset_id,
+                camera_id=a.camera_id,
+                severity=a.severity,
+                threat_score=a.threat_score,
+                sound_alarm=a.sound_alarm,
+                reasons=a.reasons,
+                occurred_at=a.occurred_at,
+                email_target=a.email_target,
+                alert_latency_ms=a.alert_latency_ms,
+            )
         )
-        for a in rt.incident_manager.recent_alerts(limit=limit)
-    ]
+
+    _, persisted_rows = rt.incident_repo.list_incidents(limit=limit)
+    email_targets = (
+        ",".join(rt.settings.app.alert_recipients)
+        if rt.settings.app.alert_recipients
+        else None
+    )
+    for inc in persisted_rows:
+        iid = str(inc["id"])
+        if iid in seen_incident_ids:
+            continue
+        seen_incident_ids.add(iid)
+        items.append(
+            AlertFeedSchema(
+                incident_id=iid,
+                asset_id=str(inc["asset_id"]),
+                camera_id=str(inc["camera_id"]),
+                severity=str(inc["severity"]),
+                threat_score=int(inc["threat_score"]),
+                sound_alarm=str(inc["severity"]) == "CRITICAL",
+                reasons=list(inc.get("top_reasons", [])),
+                occurred_at=str(inc["created_at"]),
+                email_target=email_targets if str(inc["severity"]) == "CRITICAL" else None,
+                alert_latency_ms=inc.get("alert_latency_ms"),
+            )
+        )
+    items.sort(key=lambda item: item.occurred_at, reverse=True)
+    return items[:limit]
+
+
+def _normalize_stored_path(raw_path: str) -> str:
+    """Normalize Windows backslash paths to POSIX forward slashes."""
+    return raw_path.replace("\\", "/")
+
+
+def _extract_rel_under_incident(
+    norm_path: str, incident_id: str, ev_dir: Path | None
+) -> str | None:
+    marker = f"/{incident_id}/"
+    if marker in norm_path:
+        return norm_path.split(marker, maxsplit=1)[1].lstrip("/")
+    if ev_dir is not None:
+        ev_norm = _normalize_stored_path(str(ev_dir)).rstrip("/")
+        if norm_path.startswith(f"{ev_norm}/"):
+            return norm_path[len(ev_norm) + 1 :]
+        try:
+            return Path(norm_path).relative_to(Path(ev_norm)).as_posix()
+        except ValueError:
+            pass
+    return None
+
+
+def _resolve_ev_dir_from_incident(
+    rt: AppRuntime, inc: dict[str, Any], incident_id: str
+) -> Path | None:
+    raw_dir = inc.get("evidence_dir")
+    if not raw_dir:
+        return None
+    candidate = Path(_normalize_stored_path(str(raw_dir)))
+    if candidate.exists():
+        return candidate
+    fallback = Path(rt.settings.app.evidence_dir) / incident_id
+    if fallback.exists():
+        return fallback
+    return candidate
+
+
+def _resolve_evidence_file_path(
+    raw_path: str, *, incident_id: str, ev_dir: Path | None
+) -> tuple[str, Path]:
+    norm_fp = _normalize_stored_path(raw_path)
+    candidate = Path(norm_fp)
+    if candidate.exists() or ev_dir is None:
+        return norm_fp, candidate
+    rel = _extract_rel_under_incident(norm_fp, incident_id, ev_dir)
+    if rel:
+        alt = ev_dir / rel
+        if alt.exists():
+            return norm_fp, alt
+    return norm_fp, candidate
 
 
 @router.get("/incidents", response_model=IncidentListResponse)
@@ -800,9 +884,10 @@ def get_incident_detail(request: Request, incident_id: str) -> IncidentDetailRes
             detail=f"Incident '{incident_id}' not found",
         )
 
+    ev_dir_path = _resolve_ev_dir_from_incident(rt, inc, incident_id)
     identity_card: dict[str, Any] | None = None
-    if inc.get("evidence_dir"):
-        card_path = Path(inc["evidence_dir"]) / "identity_card.json"
+    if ev_dir_path is not None:
+        card_path = ev_dir_path / "identity_card.json"
         if card_path.exists():
             identity_card = json.loads(card_path.read_text(encoding="utf-8"))
 
@@ -834,16 +919,14 @@ def get_incident_detail(request: Request, incident_id: str) -> IncidentDetailRes
                 "source": "internal_registry_only",
             }
 
-    ev_dir_str = inc.get("evidence_dir")
-    ev_dir_path = Path(ev_dir_str) if ev_dir_str else None
     artifacts: list[dict[str, str]] = []
     ev_files = [EvidenceFileSchema(**f) for f in inc.pop("evidence_files", [])]
     if ev_dir_path is not None:
         for ev_f in ev_files:
-            try:
-                rel = Path(ev_f.file_path).relative_to(ev_dir_path).as_posix()
-            except ValueError:
-                rel = Path(ev_f.file_path).name
+            norm_fp = _normalize_stored_path(ev_f.file_path)
+            rel = _extract_rel_under_incident(norm_fp, incident_id, ev_dir_path)
+            if not rel:
+                rel = Path(norm_fp).name
             artifacts.append(
                 {
                     "file_type": ev_f.file_type,
@@ -874,20 +957,23 @@ def verify_incident_evidence(request: Request, incident_id: str) -> IncidentVeri
         )
 
     db_files = inc.get("evidence_files", [])
+    ev_dir = _resolve_ev_dir_from_incident(rt, inc, incident_id)
     tampered: list[str] = []
     missing: list[str] = []
     details: list[EvidenceVerifyItem] = []
     valid_count = 0
 
     for row in db_files:
-        fpath = Path(row["file_path"])
+        norm_fp, fpath = _resolve_evidence_file_path(
+            str(row["file_path"]), incident_id=incident_id, ev_dir=ev_dir
+        )
         expected = row["sha256_hash"]
         if not fpath.exists():
-            missing.append(row["file_path"])
+            missing.append(norm_fp)
             details.append(
                 EvidenceVerifyItem(
                     file_type=row["file_type"],
-                    file_path=row["file_path"],
+                    file_path=norm_fp,
                     expected_sha256=expected,
                     actual_sha256=None,
                     status="MISSING",
@@ -899,12 +985,12 @@ def verify_incident_evidence(request: Request, incident_id: str) -> IncidentVeri
             valid_count += 1
             item_status = "VALID"
         else:
-            tampered.append(row["file_path"])
+            tampered.append(norm_fp)
             item_status = "TAMPERED"
         details.append(
             EvidenceVerifyItem(
                 file_type=row["file_type"],
-                file_path=row["file_path"],
+                file_path=norm_fp,
                 expected_sha256=expected,
                 actual_sha256=actual,
                 status=item_status,
@@ -912,8 +998,7 @@ def verify_incident_evidence(request: Request, incident_id: str) -> IncidentVeri
         )
 
     manifest_valid = False
-    if inc.get("evidence_dir"):
-        ev_dir = Path(inc["evidence_dir"])
+    if ev_dir is not None:
         manifest_path = ev_dir / "manifest.sha256"
         if manifest_path.exists():
             manifest_valid = True
@@ -925,7 +1010,7 @@ def verify_incident_evidence(request: Request, incident_id: str) -> IncidentVeri
                     manifest_valid = False
                     break
                 expected_hash, rel = parts
-                target = ev_dir / rel
+                target = ev_dir / _normalize_stored_path(rel)
                 if not target.exists() or sha256_file(target) != expected_hash:
                     manifest_valid = False
                     break
@@ -957,13 +1042,12 @@ def download_incident_report(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Incident '{incident_id}' not found",
         )
-    ev_dir_str = inc.get("evidence_dir")
-    if not ev_dir_str:
+    ev_dir = _resolve_ev_dir_from_incident(rt, inc, incident_id)
+    if ev_dir is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Evidence pack not yet finalized for incident '{incident_id}'",
         )
-    ev_dir = Path(ev_dir_str)
     target = ev_dir / ("report.pdf" if format == "pdf" else "report.html")
     if not target.exists():
         raise HTTPException(
@@ -990,13 +1074,13 @@ def _resolve_incident_ev_dir(rt: AppRuntime, incident_id: str) -> Path:
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Incident '{incident_id}' not found",
         )
-    ev_dir_str = inc.get("evidence_dir")
-    if not ev_dir_str:
+    ev_dir = _resolve_ev_dir_from_incident(rt, inc, incident_id)
+    if ev_dir is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Evidence pack not available for incident '{incident_id}'",
         )
-    return Path(ev_dir_str)
+    return ev_dir
 
 
 @router.get("/incidents/{incident_id}/clip")
@@ -1024,7 +1108,8 @@ def download_incident_artifact(
     """Safely serve keyframes, face/body crops, JSON metadata, or manifest from evidence_dir."""
     rt = _get_runtime(request)
     ev_dir = _resolve_incident_ev_dir(rt, incident_id).resolve()
-    target = (ev_dir / artifact_path).resolve()
+    norm_artifact = _normalize_stored_path(artifact_path).lstrip("/")
+    target = (ev_dir / norm_artifact).resolve()
     if not target.is_relative_to(ev_dir) or target == ev_dir:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

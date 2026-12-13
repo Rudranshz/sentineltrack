@@ -612,7 +612,7 @@ class EvidencePackBuilder:
         db_records = [
             {
                 "file_type": ftype,
-                "file_path": str(fpath),
+                "file_path": fpath.as_posix(),
                 "sha256_hash": hashes[fpath.relative_to(ev_dir).as_posix()],
                 "expires_at": expires_iso,
             }
@@ -621,8 +621,8 @@ class EvidencePackBuilder:
         self.incident_repo.replace_evidence_files(job.incident_id, db_records)
         self.incident_repo.set_evidence_paths(
             incident_id=job.incident_id,
-            evidence_dir=str(ev_dir),
-            report_pdf_path=str(pdf_path),
+            evidence_dir=ev_dir.as_posix(),
+            report_pdf_path=pdf_path.as_posix(),
             updated_at=self.clock.iso_now(),
         )
         self.audit_repo.log(
@@ -631,6 +631,6 @@ class EvidencePackBuilder:
             target_type="incident",
             target_id=job.incident_id,
             created_at=self.clock.iso_now(),
-            metadata={"file_count": len(db_records), "evidence_dir": str(ev_dir)},
+            metadata={"file_count": len(db_records), "evidence_dir": ev_dir.as_posix()},
         )
         return ev_dir

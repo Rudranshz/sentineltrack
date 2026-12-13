@@ -8,6 +8,7 @@ import re
 import threading
 import time
 from argparse import Namespace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -47,7 +48,11 @@ from scripts.docker_entrypoint import (
 )
 from scripts.generate_sample_outputs import _verify_pack_dir
 from scripts.record_eval_clips import build_headless_eval_dataset, record_webcam_clip
+from scripts.trigger_demo_alert import trigger_demo_alert
 from sentineltrack.api.routes import stream_camera_mjpeg
+from sentineltrack.clock import VideoPTSClock
+from sentineltrack.correlation.episodes import AssetEpisodeState
+from sentineltrack.correlation.threat_scorer import ThreatContext
 from sentineltrack.main import create_app
 
 
@@ -681,3 +686,155 @@ def test_missing_webcam_clip_is_skipped_and_missing_fixture_raises(
             sync_embeddings=True,
             accelerated=True,
         )
+
+
+def test_cross_os_backslash_stored_evidence_paths_resolve_cleanly(tmp_settings) -> None:
+    clock = VideoPTSClock(base_dt=datetime(2026, 12, 12, 19, 0, 0, tzinfo=UTC))
+    app = create_app(settings=tmp_settings, clock=clock)
+    with TestClient(app) as client:
+        rt = app.state.runtime
+        rt.asset_repo.register_asset(
+            asset_id="LAP-POSIX",
+            name="Cross-OS Test Laptop",
+            category="laptop",
+            value=1200.0,
+            high_value=True,
+            owner_id=None,
+            home_camera_id="cam-01",
+            home_polygon=[[20, 20], [120, 20], [120, 120], [20, 120]],
+            last_seen_at=clock.iso_now(),
+        )
+        ep = AssetEpisodeState(
+            episode_key="LAP-POSIX-EP1",
+            asset_id="LAP-POSIX",
+            started_at_ts=clock.now_ts(),
+        )
+        assess = rt.threat_scorer.score(
+            ThreatContext(
+                asset_id="LAP-POSIX",
+                asset_high_value=True,
+                asset_state="missing",
+                person_id=None,
+                person_label="Unknown #1",
+                person_role=None,
+                ts=clock.now_ts(),
+                local_dt=clock.now_dt(),
+                at_iso=clock.iso_now(),
+                is_missing=True,
+                is_handling_or_loitering=True,
+            )
+        )
+        inc_id = rt.incident_manager.handle_assessment(
+            assessment=assess,
+            episode=ep,
+            camera_id="cam-01",
+            ts=clock.now_ts(),
+            trigger_frame_bgr=np.full((480, 640, 3), 130, dtype=np.uint8),
+        )
+        assert inc_id is not None
+        built = rt.evidence_builder.flush_pending(wait=True)
+        assert len(built) == 1
+        ev_dir = built[0]
+
+        # 1. Confirm newly persisted DB rows use POSIX forward slashes
+        with rt.db.read_connection() as conn:
+            inc_row = conn.execute(
+                "SELECT evidence_dir, report_pdf_path FROM incidents WHERE id = ?",
+                (inc_id,),
+            ).fetchone()
+            ev_rows = conn.execute(
+                "SELECT id, file_path FROM evidence_files WHERE incident_id = ?",
+                (inc_id,),
+            ).fetchall()
+        assert "\\" not in str(inc_row["evidence_dir"])
+        assert "\\" not in str(inc_row["report_pdf_path"])
+        assert ev_rows and all("\\" not in str(r["file_path"]) for r in ev_rows)
+
+        # 2. Rewrite SQLite rows with legacy Windows backslash + foreign drive prefix
+        with rt.db.write_transaction() as conn:
+            conn.execute(
+                "UPDATE incidents SET evidence_dir = ?, report_pdf_path = ? WHERE id = ?",
+                (
+                    f"C:\\winhost\\data\\evidence\\{inc_id}",
+                    f"C:\\winhost\\data\\evidence\\{inc_id}\\report.pdf",
+                    inc_id,
+                ),
+            )
+            for r in ev_rows:
+                rel = Path(str(r["file_path"])).relative_to(ev_dir).as_posix().replace("/", "\\")
+                conn.execute(
+                    "UPDATE evidence_files SET file_path = ? WHERE id = ?",
+                    (f"C:\\winhost\\data\\evidence\\{inc_id}\\{rel}", r["id"]),
+                )
+
+        # 3. Verify detail, /verify, report, clip, and artifact routes resolve cleanly
+        detail_res = client.get(f"/incidents/{inc_id}")
+        assert detail_res.status_code == 200
+        detail = detail_res.json()
+        assert detail["artifacts"]
+        assert all("\\" not in a["url"] for a in detail["artifacts"])
+
+        verify_res = client.get(f"/incidents/{inc_id}/verify")
+        assert verify_res.status_code == 200
+        v_body = verify_res.json()
+        assert v_body["verified"] is True
+        assert v_body["manifest_valid"] is True
+        assert v_body["missing_files"] == []
+        assert v_body["tampered_files"] == []
+
+        assert client.get(f"/incidents/{inc_id}/report", params={"format": "pdf"}).status_code == 200
+        assert client.get(f"/incidents/{inc_id}/clip").status_code == 200
+        assert client.get(f"/incidents/{inc_id}/artifacts/frames\\01_approach.jpg").status_code == 200
+        assert client.get(f"/incidents/{inc_id}/artifacts/incident.json").status_code == 200
+
+
+@pytest.mark.skipif(
+    not Path("eval/dataset/clips/bag_concealment_01.mp4").exists(),
+    reason="Fixture bag_concealment_01.mp4 required for live demo alert replay",
+)
+def test_trigger_demo_alert_creates_critical_incident_visible_in_api(
+    tmp_path: Path, tmp_settings, monkeypatch
+) -> None:
+    monkeypatch.setenv("SENTINEL_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("SENTINEL_LOG_DIR", str(tmp_path / "logs"))
+    monkeypatch.setenv("MAILHOG_ENABLED", "false")
+
+    out = trigger_demo_alert(
+        dataset_dir=Path("eval/dataset"),
+        clip_id="clip_bag_concealment_01",
+        data_dir_override=tmp_path / "data",
+        models_dir_override=Path("models"),
+        require_real_models=Path("models/yolo11n.onnx").exists(),
+    )
+    assert out["severity"] == "CRITICAL"
+    assert out["threat_score"] >= 70
+    assert out["manifest_verified"] is True
+    assert Path(out["evidence_dir"]).exists()
+    assert len(list((tmp_path / "logs" / "mock_smtp").glob("*.eml"))) >= 1
+
+    # Verify a live server instance against that active DB exposes it on /alerts & /incidents
+    app = create_app(settings=tmp_settings.__class__.model_validate(
+        {
+            **tmp_settings.model_dump(),
+            "app": {
+                **tmp_settings.app.model_dump(),
+                "data_dir": tmp_path / "data",
+                "db_path": tmp_path / "data" / "sentineltrack.db",
+                "vault_dir": tmp_path / "data" / "vault",
+                "baselines_dir": tmp_path / "data" / "baselines",
+                "evidence_dir": tmp_path / "data" / "evidence",
+            },
+        }
+    ))
+    with TestClient(app) as client:
+        alerts = client.get("/alerts").json()
+        assert any(
+            a["incident_id"] == out["incident_id"]
+            and a["severity"] == "CRITICAL"
+            and a["threat_score"] >= 70
+            for a in alerts
+        )
+        inc_list = client.get("/incidents", params={"severity": "CRITICAL"}).json()
+        assert any(i["id"] == out["incident_id"] for i in inc_list["items"])
+        v_res = client.get(f"/incidents/{out['incident_id']}/verify").json()
+        assert v_res["verified"] is True

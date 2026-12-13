@@ -140,7 +140,9 @@ class RetentionPurgeWorker:
             touched_incidents: set[str] = set()
             ev_ids_to_delete: list[str] = []
             for row in expired_ev:
-                self._safe_unlink_evidence(Path(row["file_path"]), ev_root)
+                self._safe_unlink_evidence(
+                    Path(str(row["file_path"]).replace("\\", "/")), ev_root
+                )
                 ev_ids_to_delete.append(str(row["id"]))
                 touched_incidents.add(str(row["incident_id"]))
 
@@ -166,7 +168,7 @@ class RetentionPurgeWorker:
                                 (inc_id,),
                             ).fetchone()
                             if inc_row and inc_row["evidence_dir"]:
-                                inc_dir = Path(str(inc_row["evidence_dir"]))
+                                inc_dir = Path(str(inc_row["evidence_dir"]).replace("\\", "/"))
                                 try:
                                     res_dir = inc_dir.resolve()
                                     if ev_root in res_dir.parents and inc_dir.exists():

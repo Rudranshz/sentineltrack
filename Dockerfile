@@ -18,6 +18,7 @@ RUN pip install --no-cache-dir ".[vision]"
 COPY configs/ ./configs/
 COPY dashboard/ ./dashboard/
 COPY demo/ ./demo/
+COPY eval/ ./eval/
 COPY scripts/ ./scripts/
 
 EXPOSE 8001

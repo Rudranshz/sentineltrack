@@ -373,7 +373,7 @@ def test_phase4_evidence_pack_pdf_audit_and_tamper_verify(tmp_settings) -> None:
         v_bad = client.get(f"/incidents/{inc_id}/verify").json()
         assert v_bad["verified"] is False
         assert v_bad["manifest_valid"] is False
-        assert str(html_path) in v_bad["tampered_files"]
+        assert html_path.as_posix() in v_bad["tampered_files"]
 
 
 def test_unknown_actor_identity_card_never_guesses_or_calls_vault(tmp_settings) -> None:

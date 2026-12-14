@@ -53,7 +53,7 @@ from sentineltrack.api.routes import stream_camera_mjpeg
 from sentineltrack.clock import VideoPTSClock
 from sentineltrack.correlation.episodes import AssetEpisodeState
 from sentineltrack.correlation.threat_scorer import ThreatContext
-from sentineltrack.main import create_app
+from sentineltrack.main import create_app, parse_args
 
 
 def test_phase6_metric_calculators_exactness() -> None:
@@ -479,6 +479,9 @@ def test_unannotated_webcam_normal_clips_do_not_pollute_detection_or_tracking(
     assert r5["evaluated_normal_hours"] == pytest.approx(10.5 / 3600.0, abs=1e-6)
     assert r5["false_alerts_observed"] == 0
     assert r6["benchmark_source"] == "webcam_real"
+    assert r6["alert_delay_s"] == pytest.approx(
+        round(r6["end_to_end_alert_latency_ms"] / 1000.0, 5), abs=1e-6
+    )
 
 
 def test_docker_entrypoint_model_bootstrap_and_dockerfile(tmp_path: Path) -> None:
@@ -544,6 +547,11 @@ def test_phase6_generated_artifacts_exist_and_verify() -> None:
     )
     r3 = metrics["rows"]["3_face_identification"]
     assert {"operating_fmr_pairwise", "impostor_fmr", "closed_set_misid_rate"} <= set(r3.keys())
+    r6 = metrics["rows"]["6_speed_and_latency"]
+    assert "alert_delay_s" in r6
+    assert r6["alert_delay_s"] == pytest.approx(
+        round(r6["end_to_end_alert_latency_ms"] / 1000.0, 5), abs=1e-6
+    )
 
     failures = json.loads(fail_json.read_text(encoding="utf-8"))
     assert 3 <= len(failures) <= 5
@@ -838,3 +846,28 @@ def test_trigger_demo_alert_creates_critical_incident_visible_in_api(
         assert any(i["id"] == out["incident_id"] for i in inc_list["items"])
         v_res = client.get(f"/incidents/{out['incident_id']}/verify").json()
         assert v_res["verified"] is True
+
+
+def test_cli_source_override_parses_and_ingests_video(tmp_settings, tmp_path: Path) -> None:
+    assert parse_args(["--source", "0"]).source == "0"
+    assert parse_args(["--source", "path/to/video.mp4"]).source == "path/to/video.mp4"
+
+    vid = tmp_path / "cli_source.mp4"
+    writer = cv2.VideoWriter(str(vid), cv2.VideoWriter.fourcc(*"mp4v"), 15.0, (320, 240))
+    assert writer.isOpened()
+    try:
+        for i in range(4):
+            writer.write(np.full((240, 320, 3), 80 + i * 20, dtype=np.uint8))
+    finally:
+        writer.release()
+
+    app = create_app(settings=tmp_settings, source_override=str(vid))
+    with TestClient(app) as client:
+        deadline = time.monotonic() + 3.0
+        while time.monotonic() < deadline:
+            cams = client.get("/cameras").json()
+            if cams and cams[0]["buffered_frames"] >= 1:
+                break
+            time.sleep(0.05)
+        cams = client.get("/cameras").json()
+        assert cams[0]["buffered_frames"] >= 1

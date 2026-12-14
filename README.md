@@ -1,8 +1,17 @@
 # SentinelTrack — Smart Asset Tracking & Privacy-Preserving Detection
 
+> **Demo Video (5–8 min):** `[TODO: Add Demo Video URL — 5–8 min walkthrough]`
+
 Real-time camera-based office asset tracking, multi-object tracking (`ByteTrack`), pose-driven person-object interaction (`HOI`), explainable threat scoring (`0–100`), immediate `t0` alerting, SHA-256 tamper-evident evidence packing, and a zero-build static operations dashboard packaged in a **2-container stack (`app` + `mailhog`)** with full native `.venv` support.
 
 See [docs/technical_report.md](docs/technical_report.md) ([PDF](docs/technical_report.pdf)) and [technical_blueprint.md](technical_blueprint.md) for the full design, benchmark methodology, stratified privacy/fairness audit, and 20-camera scaling plan.
+
+---
+
+## Measured Speed & Alert Delay (`eval/eval_metrics.json`)
+
+- **Real-Webcam CPU Benchmark (`clip_real_normal_01`, `yolo11_onnx_480`, `n=87` frames):** **`8.17 FPS`** (`115.31 ms/frame`) and **`0.030 s` (`29.78 ms`, `alert_delay_s: 0.02978`)** end-to-end `t0` alert delay (with real person detection triggering selective `YOLO11n-Pose`).
+- **Prior Uncontested Synthetic Office Baseline (`demo_video`, `yolo11_onnx_480`, `n=42` frames):** **`18.23 FPS`** (`51.14 ms/frame`) and **`0.013 s` (`12.94 ms`)** end-to-end `t0` alert delay.
 
 ---
 
@@ -12,6 +21,12 @@ Start the full 2-container stack with a single command (on a fresh clone with an
 
 ```bash
 docker compose up --build
+```
+
+Trigger a live `CRITICAL` (`score >= 70`) theft replay against the active container DB, `/app/data/evidence`, and MailHog:
+
+```bash
+docker compose exec app python scripts/trigger_demo_alert.py
 ```
 
 - **Dashboard Web UI:** <http://localhost:8001/> (auto-seeds `DEMO-LAPTOP-01`, `Alice Vance`, and loops `demo/sample_office_clip.mp4` on `cam-01` via `DEMO_AUTOSTART=true`)
@@ -36,15 +51,56 @@ python -m venv .venv
 ```
 Populates `models/yolo11n.onnx`, `models/yolo11n-pose.onnx`, `models/det_500m.onnx`, `models/w600k_mbf.onnx`, `models/osnet_x0_25.onnx`, and `models/mobileclip_s0_image.onnx`.
 
-### 3. Run the Server
+### 3. Run the Server (Live Webcam, Video File, or Demo)
 ```powershell
-# With demo sample video & seeded workstation asset:
+# Run on a live webcam index 0:
+.\.venv\Scripts\python.exe -m sentineltrack.main --source 0
+
+# Run on a local video file:
+.\.venv\Scripts\python.exe -m sentineltrack.main --source path/to/video.mp4
+
+# Run bundled synthetic office demo loop (seeds Alice Vance + DEMO-LAPTOP-01):
 .\.venv\Scripts\python.exe -m sentineltrack.main --demo
 
-# Or standard server mode (reads configs/cameras.yaml; writes alerts to logs/mock_smtp/ when MAILHOG_ENABLED=false):
+# Or standard server mode reading configs/cameras.yaml (writes alerts to logs/mock_smtp/ when MAILHOG_ENABLED=false):
 .\.venv\Scripts\python.exe -m sentineltrack.main
 ```
 Open <http://127.0.0.1:8001/>.
+
+---
+
+## Enrolling People & Registering Assets (API Examples)
+
+You can enroll people and register assets directly in the **Registry** tab of the Web UI (<http://127.0.0.1:8001/>) or via `curl` (`multipart/form-data`):
+
+### Enroll a Person (`POST /persons/enroll` with explicit consent)
+*(Note: `consent_given=true` is strictly required; passing `consent_given=false` returns HTTP `400`.)*
+
+```powershell
+curl.exe -X POST "http://127.0.0.1:8001/persons/enroll" `
+  -F "name=Alice Vance" `
+  -F "role=employee" `
+  -F "department=Engineering" `
+  -F "consent_given=true" `
+  -F "photos=@eval/dataset/faces/alice_ref.png"
+```
+
+Save the returned `"person_id"` UUID if assigning an asset owner (`owner_id`) or creating check-outs.
+
+### Register an Asset (`POST /assets`)
+```powershell
+curl.exe -X POST "http://127.0.0.1:8001/assets" `
+  -F "id=LAP-014" `
+  -F "name=Lab Laptop 14" `
+  -F "category=laptop" `
+  -F "value=2400" `
+  -F "high_value=true" `
+  -F "home_camera_id=cam-01" `
+  -F "home_polygon_json=[[150,200],[310,200],[310,320],[150,320]]" `
+  -F "photos=@eval/dataset/assets/lap_014.png" `
+  -F "baseline_frame=@eval/dataset/assets/lap_014_baseline.png"
+```
+*(Optional: add `-F "owner_id=<PERSON_UUID>"` to bind ownership.)*
 
 ---
 

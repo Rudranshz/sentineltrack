@@ -451,6 +451,7 @@ def _benchmark_live_async_speed(
                 "mean_detect_ms": round(float(np.mean([t.detect_ms for t in tels])), 2) if tels else 0.0,
                 "mean_track_ms": round(float(np.mean([t.track_ms for t in tels])), 2) if tels else 0.0,
                 "end_to_end_alert_latency_ms": round(lat_ms, 2),
+                "alert_delay_s": round(lat_ms / 1000.0, 5),
                 "frames_benchmarked": len(tels),
                 "detector_backend": rt.detector.backend_name,
                 "benchmark_source": benchmark_source,
@@ -472,6 +473,9 @@ def _render_markdown_summary(report: dict[str, Any]) -> str:
     r6 = report["rows"]["6_speed_and_latency"]
     ev = r4["per_event"]
     prov = report["dataset"]["provenance"]
+    alert_delay_s = float(
+        r6.get("alert_delay_s", round(float(r6.get("end_to_end_alert_latency_ms", 0.0)) / 1000.0, 5))
+    )
     lines = [
         "# SentinelTrack Offline Evaluation Summary",
         "",
@@ -494,7 +498,7 @@ def _render_markdown_summary(report: dict[str, Any]) -> str:
         f"| **3. Face Identification** | TMR @ FMR=0.01, Gated FMR & % Unknown | `TMR@FMR={r3['tmr_at_target_fmr']:.3f}`, `Op TMR={r3['operating_tmr']:.3f}`, `Impostor FMR={r3['impostor_fmr']:.3f}`, `Unknown={r3['pct_correct_unknown']*100:.1f}%` | Calibrated tau={r3['calibrated_threshold']:.3f}; pairwise 1:1 cosine FMR={r3['operating_fmr_pairwise']:.3f}, gated mis-ID={r3['closed_set_misid_rate']:.3f} |",
         f"| **4. Event Detection (±2.0s)** | PICKED_UP / PLACED_IN_BAG / CARRIED_OUT F1 | `PICKED_UP F1={ev['PICKED_UP']['f1']:.3f}`, `BAG F1={ev['PLACED_IN_BAG']['f1']:.3f}`, `CARRIED_OUT F1={ev['CARRIED_OUT_OF_ZONE']['f1']:.3f}` | Overall P={r4['overall_precision']:.3f}, R={r4['overall_recall']:.3f}, F1={r4['overall_f1']:.3f} |",
         f"| **5. Theft Alerts** | True / False alerts per hr / Missed | `True={r5['true_alerts']}`, `Missed={r5['missed_thefts']}`, `False/hr={r5['false_alerts_per_hour']:.2f}` | Unscaled evaluated normal footage: {r5['raw_normal_duration_s']}s ({r5['evaluated_normal_hours']:.6f} h); {r5['false_alerts_observed']} false alerts |",
-        f"| **6. Speed & Latency** | Sustained CPU FPS & Alert Latency | `{r6['sustained_cpu_fps']:.1f} FPS`, `Alert={r6['end_to_end_alert_latency_ms']:.2f} ms` | Mean frame={r6['mean_frame_ms']:.2f}ms (Det={r6['mean_detect_ms']:.2f}ms, source={r6.get('benchmark_clip_id', 'demo')}) |",
+        f"| **6. Speed & Latency** | Sustained CPU FPS & Alert Delay | `{r6['sustained_cpu_fps']:.2f} FPS`, `Alert={alert_delay_s:.3f} s ({r6['end_to_end_alert_latency_ms']:.2f} ms)` | Mean frame={r6['mean_frame_ms']:.2f}ms (Det={r6['mean_detect_ms']:.2f}ms, source={r6.get('benchmark_clip_id', 'demo')}) |",
         "",
         f"## Exported Failure Cases ({len(report['failures'])} exported to `eval/failures/`)",
         "",

@@ -12,7 +12,7 @@
 | **3. Face Identification** | TMR @ FMR=0.01, Gated FMR & % Unknown | `TMR@FMR=0.889`, `Op TMR=0.944`, `Impostor FMR=0.000`, `Unknown=100.0%` | Calibrated tau=0.527; pairwise 1:1 cosine FMR=0.361, gated mis-ID=0.000 |
 | **4. Event Detection (±2.0s)** | PICKED_UP / PLACED_IN_BAG / CARRIED_OUT F1 | `PICKED_UP F1=1.000`, `BAG F1=1.000`, `CARRIED_OUT F1=1.000` | Overall P=1.000, R=1.000, F1=1.000 |
 | **5. Theft Alerts** | True / False alerts per hr / Missed | `True=2`, `Missed=1`, `False/hr=0.00` | Unscaled evaluated normal footage: 126.167s (0.035046 h); 0 false alerts |
-| **6. Speed & Latency** | Sustained CPU FPS & Alert Latency | `8.2 FPS`, `Alert=29.78 ms` | Mean frame=115.31ms (Det=75.02ms, source=clip_real_normal_01) |
+| **6. Speed & Latency** | Sustained CPU FPS & Alert Delay | `8.17 FPS`, `Alert=0.030 s (29.78 ms)` | Mean frame=115.31ms (Det=75.02ms, source=clip_real_normal_01) |
 
 ## Exported Failure Cases (4 exported to `eval/failures/`)
 

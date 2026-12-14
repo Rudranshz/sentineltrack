@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import uvicorn
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
@@ -22,14 +23,14 @@ from sentineltrack.alerts.mock_smtp import MockSmtpDispatcher
 from sentineltrack.alerts.webhook import WebhookDispatcher
 from sentineltrack.api.routes import router as api_router
 from sentineltrack.clock import Clock, create_clock
-from sentineltrack.config import SentinelSettings, load_settings
+from sentineltrack.config import CameraConfig, SentinelSettings, load_settings
 from sentineltrack.correlation.episodes import TrailAndEpisodeCoordinator
 from sentineltrack.correlation.query import StructuredQueryService
 from sentineltrack.correlation.threat_scorer import ExplainableThreatScorer
 from sentineltrack.demo import seed_demo_environment
 from sentineltrack.evidence.builder import EvidencePackBuilder
-from sentineltrack.ingest.camera import CameraIngestWorker
-from sentineltrack.ingest.ring_buffer import FrameRingBuffer
+from sentineltrack.ingest.camera import CameraIngestWorker, OpenCVCameraSource
+from sentineltrack.ingest.ring_buffer import FrameRingBuffer, RingBufferFrame
 from sentineltrack.interaction.hoi import HOIDetector
 from sentineltrack.interaction.loitering import LoiteringAndYawTracker
 from sentineltrack.privacy.retention import RetentionPurgeWorker
@@ -401,6 +402,44 @@ def build_runtime(
     return runtime
 
 
+def _start_camera_source(runtime: AppRuntime, source: str) -> CameraIngestWorker:
+    """Start background CameraIngestWorker for a webcam index, video file, or RTSP stream."""
+    cam_cfg = (
+        runtime.settings.cameras[0]
+        if runtime.settings.cameras
+        else CameraConfig(
+            id="cam-01",
+            name="Primary Camera",
+            source=source,
+            fps=int(runtime.settings.pipeline.target_fps_cpu),
+        )
+    )
+    cam_id = cam_cfg.id
+    ring_buf = runtime.get_or_create_ring_buffer(cam_id)
+    pipeline = runtime.build_camera_pipeline(cam_id)
+    src = OpenCVCameraSource(
+        source,
+        fallback_fps=float(cam_cfg.fps),
+        loop=False,
+    )
+
+    def _on_frame(frame_bgr: np.ndarray, entry: RingBufferFrame) -> None:
+        pipeline.process_frame(frame_bgr, frame_idx=entry.frame_idx, ts=entry.pts_ts)
+
+    worker = CameraIngestWorker(
+        camera_id=cam_id,
+        source=src,
+        ring_buffer=ring_buf,
+        clock=runtime.clock,
+        target_fps=float(cam_cfg.fps),
+        accelerated=runtime.settings.pipeline.accelerated,
+        on_frame=_on_frame,
+    )
+    runtime.camera_workers[cam_id] = worker
+    worker.start()
+    return worker
+
+
 def create_app(
     settings: SentinelSettings | None = None,
     clock: Clock | None = None,
@@ -410,6 +449,7 @@ def create_app(
     body_embedder: BodyReIDEmbedder | None = None,
     detector: ObjectDetector | None = None,
     pose_estimator: PoseEstimator | None = None,
+    source_override: str | None = None,
 ) -> FastAPI:
     """Create the FastAPI application with initialized runtime state and REST routes."""
     runtime = build_runtime(
@@ -429,6 +469,8 @@ def create_app(
         runtime.retention_worker.start()
         if runtime.settings.app.demo_autostart:
             seed_demo_environment(runtime, start_worker=True)
+        elif source_override is not None:
+            _start_camera_source(runtime, source_override)
         try:
             yield
         finally:
@@ -527,6 +569,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=False,
         help="Seed sample asset/person and stream bundled demo video",
     )
+    parser.add_argument(
+        "--source",
+        default=None,
+        help="Camera source override: webcam index (e.g. '0'), video path, or RTSP URL",
+    )
     return parser.parse_args(argv)
 
 
@@ -546,7 +593,12 @@ def main(argv: list[str] | None = None) -> None:
     )
     if args.demo:
         settings.app.demo_autostart = True
-    app = create_app(settings=settings)
+    elif args.source is not None:
+        settings.app.demo_autostart = False
+    app = create_app(
+        settings=settings,
+        source_override=str(args.source) if args.source is not None else None,
+    )
     uvicorn.run(
         app,
         host=args.host or settings.app.host,

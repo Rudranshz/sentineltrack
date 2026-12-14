@@ -122,6 +122,7 @@
       "mean_detect_ms": 75.02,
       "mean_track_ms": 1.67,
       "end_to_end_alert_latency_ms": 29.78,
+      "alert_delay_s": 0.02978,
       "frames_benchmarked": 87,
       "detector_backend": "yolo11_onnx_480",
       "benchmark_source": "webcam_real",

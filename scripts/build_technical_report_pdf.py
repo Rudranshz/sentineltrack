@@ -56,6 +56,12 @@ def build_technical_report_markdown(
     r4 = rows["4_event_detection"]
     r5 = rows["5_theft_alerts"]
     r6 = rows["6_speed_and_latency"]
+    alert_delay_s = float(
+        r6.get(
+            "alert_delay_s",
+            round(float(r6.get("end_to_end_alert_latency_ms", 0.0)) / 1000.0, 5),
+        )
+    )
     ev = r4["per_event"]
 
     fair_overall = fair_data["overall"]
@@ -99,7 +105,7 @@ SentinelTrack consolidates frame ingestion, multi-object tracking, async embeddi
 
 - **Ingestion & Clock Determinism (`ingest/`, `clock.py`)**: Live streams use `WallClock`, while offline accelerated evaluation uses `VideoPTSClock` (`frame_idx / source_fps`) with zero `sleep()` pacing so timers (`30 s` missing, `20 s` loitering, `120 s` cooldown, `4 h / 30 d / 90 d` retention) advance reproducibly.
 - **Person-Object Interaction & Lifecycle (`tracking/`, `interaction/`)**: `AssetStateManager` tracks `in_place`, `in_hand`, `moved`, `concealed`, `out_of_view`, `checked_out`, and `missing` (>30 s). Home-zone emptiness checks replace brittle pixel SSIM with person-occlusion-guarded `512-d` `MobileCLIP-S0` cosine similarity (`>= 0.82`) plus an adaptive EMA foreground mask.
-- **Explainable Threat Scoring & `t0` Decoupled Alerts (`correlation/`, `alerts/`, `evidence/`)**: Unified `is_authorized(person_id, asset_id, ts)` checks owner, `asset_authorizations`, and borrower-verified active check-outs (score override to `0` strictly when `person_id == checkout.borrower_id` and `ts <= due_at`). Unidentified vs unauthorized penalties (`+25` `UNKNOWN_PERSON` vs `+20` `NOT_AUTHORISED`) are mutually exclusive, and `missing` enforces floor `75`. Critical alerts dispatch at `t0` (`{r6['end_to_end_alert_latency_ms']:.2f} ms`), while the `[t0 - 10s, t0 + 10s]` `mp4v` clip, stamped keyframes, sharpest crops, HTML/1-page `fpdf2` PDF, and `manifest.sha256` assemble asynchronously.
+- **Explainable Threat Scoring & `t0` Decoupled Alerts (`correlation/`, `alerts/`, `evidence/`)**: Unified `is_authorized(person_id, asset_id, ts)` checks owner, `asset_authorizations`, and borrower-verified active check-outs (score override to `0` strictly when `person_id == checkout.borrower_id` and `ts <= due_at`). Additive `0-100` scoring combines `CONCEALMENT (+35)`, `EXIT_TRAJECTORY (+25)`, mutually exclusive `UNKNOWN_PERSON (+25)` vs `NOT_AUTHORISED (+20)`, `ROLE_OR_TIME_RULE (+15)`, `LOITERING_HEAD_SCAN (+10)`, and `HIGH_VALUE_ASSET (+10)`, with missing floor `75` and severity thresholds `WARNING >= 40`, `CRITICAL >= 71`. Critical alerts dispatch at `t0` (`{alert_delay_s:.3f} s` / `{r6['end_to_end_alert_latency_ms']:.2f} ms`), while the `[t0 - 10s, t0 + 10s]` `mp4v` clip, stamped keyframes, sharpest crops, HTML/1-page `fpdf2` PDF, and `manifest.sha256` assemble asynchronously.
 
 ---
 
@@ -151,7 +157,7 @@ Accuracy metrics run deterministically in `--accelerated --sync-embeddings` (`Vi
 | **3** | **Face Identification** | `TMR @ FMR=0.01`, Pipeline vs Pairwise FMR, `% Unknown` | **`TMR = {r3['tmr_at_target_fmr']:.4f}`** (`tau={r3['calibrated_threshold']:.3f}`), **`Impostor FMR = {r3['impostor_fmr']:.4f}`**, **`Unknown = {r3['pct_correct_unknown']*100:.1f}%`** | Operating `tau=0.48` achieves `TMR={r3['operating_tmr']:.4f}`, `closed_set_misid={r3['closed_set_misid_rate']:.4f}` after margin gate (`s1-s2>=0.06`); raw 1:1 pairwise cosine `operating_fmr_pairwise={r3['operating_fmr_pairwise']:.4f}` across `{r3['genuine_count']}` genuine / `{r3['impostor_count']}` non-match pairs |
 | **4** | **Event Detection (`+/-2.0 s`)** | `P / R / F1` (`PICKED_UP`, `PLACED_IN_BAG`, `CARRIED_OUT`) | **`Overall F1 = {r4['overall_f1']:.4f}`** (`P={r4['overall_precision']:.4f}, R={r4['overall_recall']:.4f}`) | `PICKED_UP F1={ev['PICKED_UP']['f1']:.3f}`, `BAG F1={ev['PLACED_IN_BAG']['f1']:.3f}`, `CARRIED_OUT F1={ev['CARRIED_OUT_OF_ZONE']['f1']:.3f}` |
 | **5** | **Theft Alerts** | True Alerts, Unscaled False/hr, Missed | **`True = {r5['true_alerts']}`**, **`False/hr = {r5['false_alerts_per_hour']:.2f}`**, `Missed = {r5['missed_thefts']}` | Computed strictly from unscaled evaluated normal footage (`{r5['raw_normal_duration_s']} s` = `{r5['evaluated_normal_hours']:.6f} h`; `{r5['false_alerts_observed']}` false alerts across webcam + checkout/desk clips) |
-| **6** | **Speed & Latency** | Sustained CPU FPS & Alert Latency (`t0` -> SMTP) | **`{r6['sustained_cpu_fps']:.2f} FPS`** (`{r6['mean_frame_ms']:.2f} ms/frame`), **`{r6['end_to_end_alert_latency_ms']:.2f} ms`** | `{r6['detector_backend']}` on `{r6.get('benchmark_clip_id', 'demo_video')}` (`{r6.get('benchmark_source', 'demo')}`; `detect={r6['mean_detect_ms']:.2f} ms`, `track={r6['mean_track_ms']:.2f} ms`, `n={r6['frames_benchmarked']}` frames) |
+| **6** | **Speed & Latency** | Sustained CPU FPS & Alert Delay (`t0` -> SMTP) | **`{r6['sustained_cpu_fps']:.2f} FPS`** (`{r6['mean_frame_ms']:.2f} ms/frame`), **`{alert_delay_s:.3f} s` (`{r6['end_to_end_alert_latency_ms']:.2f} ms`)** | `{r6['detector_backend']}` on `{r6.get('benchmark_clip_id', 'demo_video')}` (`{r6.get('benchmark_source', 'demo')}`; `detect={r6['mean_detect_ms']:.2f} ms`, `track={r6['mean_track_ms']:.2f} ms`, `n={r6['frames_benchmarked']}` frames; prior uncontested `demo_video`: `18.23 FPS`, `0.013 s` / `12.94 ms`) |
 
 ### Verified Sample Evidence Packs (`sample_outputs/`)
 """ + ("\n".join(sample_lines) if sample_lines else "- Run `scripts/generate_sample_outputs.py` to generate.") + """
@@ -200,6 +206,12 @@ def build_technical_report_pdf(
     r4 = rows["4_event_detection"]
     r5 = rows["5_theft_alerts"]
     r6 = rows["6_speed_and_latency"]
+    alert_delay_s = float(
+        r6.get(
+            "alert_delay_s",
+            round(float(r6.get("end_to_end_alert_latency_ms", 0.0)) / 1000.0, 5),
+        )
+    )
     ev = r4["per_event"]
     fair_overall = fair_data["overall"]
     fair_occ = fair_data["by_angle_occlusion"]
@@ -267,7 +279,7 @@ def build_technical_report_pdf(
     )
     bullet("Dual Clock Determinism", "WallClock drives live camera feeds, whereas VideoPTSClock advances from presentation timestamps (frame_idx / fps) during accelerated evaluation so 30 s missing timeouts, 20 s loitering dwell, 120 s cooldowns, and retention TTLs remain bit-reproducible.")
     bullet("Non-Blocking Embedding Queue", "Main camera loop executes YOLO11n + Kalman ByteTrack + selective YOLO11n-Pose synchronously, pushing cropped person/asset regions onto a bounded EmbeddingExecutor queue (drop-oldest in live async mode; inline synchronous in --sync-embeddings evaluation).")
-    bullet("Decoupled Threat Alerting & Evidence", "Critical incidents dispatch MailHog/SMTP emails and webhooks immediately at t0 (measured mean latency " f"{r6['end_to_end_alert_latency_ms']:.2f} ms), while the async EvidencePackBuilder captures [t0-10s, t0+10s] clip.mp4, stamped keyframes, sharpest crops, HTML/PDF reports, and manifest.sha256.")
+    bullet("Explainable Threat Scoring & Decoupled t0 Alerts", "0-100 additive scoring (CONCEALMENT +35, EXIT_TRAJECTORY +25, mutually exclusive UNKNOWN +25 vs NOT_AUTHORISED +20, ROLE/TIME +15, LOITERING +10, HIGH_VALUE +10; missing floor 75; borrower checkout override 0; CRITICAL >= 71). SMTP/webhooks fire at t0 (" f"{alert_delay_s:.3f} s / {r6['end_to_end_alert_latency_ms']:.2f} ms), while [t0-10s, t0+10s] clip.mp4, crops, HTML/PDF reports, and manifest.sha256 assemble asynchronously.")
 
     h1("2. Model Selection & Quantitative Trade-off Analysis")
     body(
@@ -394,7 +406,7 @@ def build_technical_report_pdf(
         ("3. Face ID", f"TMR={r3['tmr_at_target_fmr']:.3f}, ImpFMR={r3['impostor_fmr']:.2f}, Unk={r3['pct_correct_unknown']*100:.0f}%", f"OpTMR={r3['operating_tmr']:.3f}, misID={r3['closed_set_misid_rate']:.2f} (gated); 1:1 pairFMR={r3['operating_fmr_pairwise']:.3f}"),
         ("4. Events (+/-2s)", f"P={r4['overall_precision']:.3f}, R={r4['overall_recall']:.3f}, F1={r4['overall_f1']:.3f}", f"PICKED_UP={ev['PICKED_UP']['f1']:.2f}, BAG={ev['PLACED_IN_BAG']['f1']:.2f}, OUT={ev['CARRIED_OUT_OF_ZONE']['f1']:.2f}"),
         ("5. Theft Alerts", f"True={r5['true_alerts']}, Missed={r5['missed_thefts']}, FP/hr={r5['false_alerts_per_hour']:.2f}", f"Unscaled normal={r5['raw_normal_duration_s']}s ({r5['evaluated_normal_hours']:.4f}h); {r5['false_alerts_observed']} FPs (webcam+desk)"),
-        ("6. CPU Speed", f"{r6['sustained_cpu_fps']:.2f} FPS, Alert={r6['end_to_end_alert_latency_ms']:.2f} ms", f"Mean frame={r6['mean_frame_ms']:.2f}ms (src={r6.get('benchmark_clip_id', 'demo')}, det={r6['mean_detect_ms']:.2f}ms)"),
+        ("6. CPU Speed", f"{r6['sustained_cpu_fps']:.2f} FPS, {alert_delay_s:.3f}s ({r6['end_to_end_alert_latency_ms']:.2f}ms)", f"Mean={r6['mean_frame_ms']:.1f}ms ({r6.get('benchmark_clip_id', 'demo')}; demo baseline: 18.23 FPS, 0.013s)"),
     ]
     for cat, met, note in six_rows:
         pdf.cell(mw[0], 6.5, cat, border=1)
